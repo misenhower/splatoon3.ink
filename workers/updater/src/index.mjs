@@ -17,7 +17,14 @@ const sentryOptions = env => ({ dsn: env.SENTRY_DSN, environment: env.ENVIRONMEN
 // wraps every one. Its replacement, enableRpcTracePropagation, only wraps calls that carry trace
 // data from an instrumented caller, which ours do not. It is deprecated: check this when
 // upgrading @sentry/cloudflare to a new major version.
-const durableObjectSentryOptions = env => ({ ...sentryOptions(env), instrumentPrototypeMethods: true });
+// instrumentPrototypeMethods also turns on trace propagation, which appends an extra argument to
+// every RPC call on env, bindings included. Browser Run's quickAction() rejects that argument with
+// "401 Authentication failed" (since 2026-12-02), so rpcTracePropagationBindings: [] sends it nowhere.
+const durableObjectSentryOptions = env => ({
+  ...sentryOptions(env),
+  instrumentPrototypeMethods: true,
+  rpcTracePropagationBindings: [],
+});
 
 export const Scheduler = instrumentDurableObjectWithSentry(durableObjectSentryOptions, SchedulerClass);
 export const RegionAuth = instrumentDurableObjectWithSentry(durableObjectSentryOptions, RegionAuthClass);
