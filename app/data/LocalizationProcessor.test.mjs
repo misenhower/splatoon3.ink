@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProcessor } from './LocalizationProcessor.mjs';
+import { useMemoryStorage } from '../test/storage.mjs';
 
 function makeProcessor(rulesets) {
   return new LocalizationProcessor({ code: 'en-US' }, rulesets);
@@ -162,6 +163,33 @@ describe('LocalizationProcessor', () => {
 
       const results = [...processor.dataIterations({})];
       expect(results).toHaveLength(0);
+    });
+  });
+
+  describe('updateLocalizations', () => {
+    const rules = [{ key: 'stages', nodes: '$.stages.*', id: 'id', values: 'name' }];
+    let buckets;
+
+    beforeEach(() => {
+      buckets = useMemoryStorage();
+    });
+
+    it('writes new strings and reports the change', async () => {
+      const processor = makeProcessor(rules);
+
+      expect(await processor.updateLocalizations({ stages: [{ id: 's1', name: 'Scorch Gorge' }] })).toBe(true);
+      expect(JSON.parse(await (await buckets.public.get('data/locale/en-US.json')).text()))
+        .toEqual({ stages: { s1: { name: 'Scorch Gorge' } } });
+    });
+
+    it('leaves the file alone when nothing changed', async () => {
+      const processor = makeProcessor(rules);
+      const data = { stages: [{ id: 's1', name: 'Scorch Gorge' }] };
+      await processor.updateLocalizations(data);
+      const put = vi.spyOn(buckets.public, 'put');
+
+      expect(await processor.updateLocalizations(data)).toBe(false);
+      expect(put).not.toHaveBeenCalled();
     });
   });
 });

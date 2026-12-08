@@ -56,6 +56,10 @@ export class LocalizationProcessor {
     }
   }
 
+  /**
+   * @param {object} data
+   * @returns {Promise<boolean>} Whether the locale file changed (it is only written if so)
+   */
   async updateLocalizations(data) {
     // We're reading, modifying, and writing back to the same file,
     // so we have to make sure the whole operation is atomic.
@@ -64,12 +68,21 @@ export class LocalizationProcessor {
 
   async _updateLocalizations(data) {
     let localizations = await this.readData();
+    let before = JSON.stringify(localizations);
 
     for (let { path, value } of this.dataIterations(data)) {
       set(localizations, path, value);
     }
 
+    // The edge caches data/ until the updater purges it, and it purges only when a run
+    // reports a change, so a changed locale file must be reported.
+    if (JSON.stringify(localizations) === before) {
+      return false;
+    }
+
     await this.writeData(localizations);
+
+    return true;
   }
 
   async hasMissingLocalizations(data) {

@@ -45,7 +45,7 @@ function updaterName(updater) {
  * @param {object} updater
  * @param {object} settings
  * @param {RunLimits} limits
- * @returns {Promise<{ name: string, ok: boolean, ms: number, changed?: boolean, error?: string }>} The updater's outcome, how long it took, and whether its data changed
+ * @returns {Promise<{ name: string, ok: boolean, ms: number, changed?: boolean, localesChanged?: boolean, error?: string }>} The updater's outcome, how long it took, and whether its data or locale files changed
  */
 async function runUpdater(updater, settings, limits) {
   updater.settings = settings;
@@ -56,7 +56,7 @@ async function runUpdater(updater, settings, limits) {
   try {
     let outcome = await updater.updateIfNeeded();
 
-    return { name: updaterName(updater), ok: true, ms: Date.now() - startedAt, ...(outcome && { changed: outcome.changed }) };
+    return { name: updaterName(updater), ok: true, ms: Date.now() - startedAt, ...(outcome && { changed: outcome.changed, localesChanged: outcome.localesChanged }) };
   } catch (e) {
     console.error(e);
     Sentry.captureException(e);

@@ -6,7 +6,7 @@ import { LANE_SCHEDULES, nextSlot } from './src/schedule.mjs';
 import { nextRefreshAt } from './src/RegionAuth.mjs';
 import { LocalAuth } from '../../app/splatnet/auth.mjs';
 import { setupRuntime } from './src/runtime.mjs';
-import { verifyPublishedData } from './src/pipeline.mjs';
+import { PURGE_PENDING_KEY, purgeChangedData, verifyPublishedData } from './src/pipeline.mjs';
 
 function scheduler() {
   return env.SCHEDULER.getByName(`test-${crypto.randomUUID()}`);
@@ -538,5 +538,84 @@ describe('verifyPublishedData', () => {
 
   it('requires a rendering site', async () => {
     await expect(verifyPublishedData('')).rejects.toThrow('SITE_URL');
+  });
+});
+
+describe('purgeChangedData', () => {
+  const ZONE_ID = '0123456789abcdef0123456789abcdef';
+  let purges;
+
+  beforeEach(() => {
+    setupRuntime(env);
+    process.env.CLOUDFLARE_CACHE_PURGE_ZONE_ID = ZONE_ID;
+    process.env.CLOUDFLARE_CACHE_PURGE_API_TOKEN = 'purge-token';
+    process.env.CLOUDFLARE_CACHE_PURGE_HOSTS = 'site.test,assets.site.test';
+    purges = [];
+    respond(200);
+  });
+
+  afterEach(async () => {
+    delete process.env.CLOUDFLARE_CACHE_PURGE_ZONE_ID;
+    delete process.env.CLOUDFLARE_CACHE_PURGE_API_TOKEN;
+    delete process.env.CLOUDFLARE_CACHE_PURGE_HOSTS;
+    await env.PRIVATE.delete(PURGE_PENDING_KEY);
+  });
+
+  // The Cloudflare API answers purges with this status (403 fails at once, without retries).
+  function respond(status) {
+    vi.stubGlobal('fetch', async (input, init) => {
+      let request = new Request(input, init);
+      expect(request.url).toBe(`https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache`);
+      purges.push(await request.json());
+
+      return Response.json({ success: status === 200 }, { status });
+    });
+  }
+
+  function updaters(...results) {
+    return { failed: results.filter(result => !result.ok), results };
+  }
+
+  const unchanged = { name: 'Schedules US', ok: true, changed: false, localesChanged: false };
+
+  it('skips the purge when nothing changed', async () => {
+    expect(await purgeChangedData(updaters(unchanged, { name: 'Gear US', ok: true }))).toBe(false);
+    expect(purges).toEqual([]);
+  });
+
+  it('purges both hosts when data changed', async () => {
+    expect(await purgeChangedData(updaters(unchanged, { ...unchanged, changed: true }))).toBe(true);
+    expect(purges).toEqual([{ prefixes: ['site.test/data/', 'assets.site.test/data/'] }]);
+  });
+
+  it('purges when only a locale file changed', async () => {
+    expect(await purgeChangedData(updaters({ ...unchanged, localesChanged: true }))).toBe(true);
+    expect(purges).toHaveLength(1);
+  });
+
+  it('purges after a failed updater, which may have written some files', async () => {
+    expect(await purgeChangedData(updaters(unchanged, { name: 'Gear US', ok: false, error: 'boom' }))).toBe(true);
+    expect(purges).toHaveLength(1);
+  });
+
+  it('purges again on the next run after a purge fails', async () => {
+    respond(403);
+    await expect(purgeChangedData(updaters({ ...unchanged, changed: true }))).rejects.toThrow('purge failed');
+    expect(await env.PRIVATE.get(PURGE_PENDING_KEY)).not.toBeNull();
+
+    respond(200);
+    expect(await purgeChangedData(updaters(unchanged))).toBe(true);
+    expect(purges).toHaveLength(2);
+    expect(await env.PRIVATE.get(PURGE_PENDING_KEY)).toBeNull();
+
+    expect(await purgeChangedData(updaters(unchanged))).toBe(false);
+  });
+
+  it('does nothing when purging is not configured', async () => {
+    delete process.env.CLOUDFLARE_CACHE_PURGE_ZONE_ID;
+    delete process.env.CLOUDFLARE_CACHE_PURGE_API_TOKEN;
+
+    expect(await purgeChangedData(updaters({ ...unchanged, changed: true }))).toBe(false);
+    expect(purges).toEqual([]);
   });
 });

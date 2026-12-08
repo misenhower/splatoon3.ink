@@ -95,7 +95,7 @@ export default class DataUpdater
     this.deriveIds(data);
 
     // Update localizations
-    await this.updateLocalizations(this.defaultLocale, data);
+    let localesChanged = await this.updateLocalizations(this.defaultLocale, data);
 
     // Download any new images
     await this.downloadImages(data);
@@ -109,7 +109,8 @@ export default class DataUpdater
     // Whether Nintendo had anything new, to see when fresh data really arrives.
     this.console.info(changed ? 'Done (data changed)' : 'Done (no change)');
 
-    return { changed };
+    // The calendar is built from the data, so it changes only when the data does.
+    return { changed, localesChanged };
   }
 
   // Requests
@@ -136,19 +137,24 @@ export default class DataUpdater
     }
   }
 
+  /**
+   * @param {object} initialLocale
+   * @param {object} data
+   * @returns {Promise<boolean>} Whether any locale file changed
+   */
   async updateLocalizations(initialLocale, data) {
     // Without rules there is nothing to record; skipping also avoids rewriting the shared
     // locale files from updaters that run alongside the ones that own them.
     if (!this.localizations.length) {
-      return;
+      return false;
     }
 
     // Save localizations for the initial locale
     let processor = new LocalizationProcessor(initialLocale, this.localizations);
-    await processor.updateLocalizations(data);
+    let changed = await processor.updateLocalizations(data);
 
     if (this.settings.disableLocalizations) {
-      return;
+      return changed;
     }
 
     // Retrieve data for missing languages
@@ -157,14 +163,20 @@ export default class DataUpdater
     let missing = await pFilter(processors, p => p.hasMissingLocalizations(data));
 
     if (missing.length > 0) {
-      await Promise.all(missing.map(async (processor) => {
+      let results = await Promise.all(missing.map(async (processor) => {
         let regionalData = await this.getData(processor.locale);
         this.deriveIds(regionalData);
-        await processor.updateLocalizations(regionalData);
+        let localeChanged = await processor.updateLocalizations(regionalData);
 
         this.console.info(`Retrieved localized data for: ${processor.locale.code}`);
+
+        return localeChanged;
       }));
+
+      changed ||= results.some(Boolean);
     }
+
+    return changed;
   }
 
   async downloadImages(data) {
