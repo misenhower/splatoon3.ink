@@ -65,7 +65,7 @@ Tests use Vitest. Test files live alongside source: `app/**/*.test.mjs`, `src/**
 
 ## Deployment
 
-- Frontend: built to `dist/` and served by Cloudflare Pages
-- Backend: being migrated to Cloudflare Workers; there is no longer a server deployment built from this repo. The only Docker image is the archive compressor's container (`workers/compressor/Dockerfile`), which `wrangler deploy` builds and pushes to Cloudflare
+- `main` is the production branch. Pushing to it deploys everything through Cloudflare's Git integration: the frontend (Cloudflare Pages builds it to `dist/`), the updater Worker (Workers Builds runs `npm run updater:deploy:production`) and the compressor Worker (`npm run compressor:deploy:production`). Each Worker build runs only when the push touches its watch paths (`app/`, its own `workers/` folder, `package.json`, `package-lock.json`); other branches don't deploy. The dev Workers are still deployed by hand
+- Backend: there is no longer a server deployment built from this repo. The only Docker image is the archive compressor's container (`workers/compressor/Dockerfile`), which `wrangler deploy` builds and pushes to Cloudflare
 - `dist/` is not emptied on build (preserves generated `dist/data/` from backend)
 - Local screenshots run on the host with puppeteer-core and an installed Chrome; no separate browser service is needed

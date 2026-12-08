@@ -49,10 +49,15 @@ by hand.
 
 ## Commands
 
+Production deploys itself: Workers Builds is connected to this repository and runs
+`npm run compressor:deploy:production`, image build included, for each push to `main` that
+touches `app/`, `workers/compressor/`, `package.json` or `package-lock.json`. Dev is deployed by
+hand, which needs Docker locally.
+
 ```sh
 npm run compressor:deploy:dry-run    # build the image and bundle the dev Worker
 npm run compressor:deploy            # deploy dev
-npm run compressor:deploy:production # deploy production
+npm run compressor:deploy:production # deploy production (Workers Builds also runs this on pushes to main)
 npm run compressor:tail              # stream dev Worker logs (not the container's output)
 ```
 

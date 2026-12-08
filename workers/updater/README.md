@@ -68,11 +68,16 @@ Object and survives deployments.
 
 ## Commands
 
+Production deploys itself: Workers Builds is connected to this repository and runs
+`npm run updater:deploy:production` for each push to `main` that touches `app/`,
+`workers/updater/`, `package.json` or `package-lock.json` (build settings live in the dashboard,
+under the Worker's Settings > Builds). Dev is deployed by hand.
+
 ```sh
 npm run updater:test              # Worker tests in workerd (also part of npm test)
 npm run updater:deploy:dry-run    # bundle the dev Worker without deploying
 npm run updater:deploy            # deploy dev
-npm run updater:deploy:production # deploy production
+npm run updater:deploy:production # deploy production (Workers Builds also runs this on pushes to main)
 npm run updater:tail              # stream dev logs
 ```
 
